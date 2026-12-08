@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getProfile } from '@/lib/auth';
+import { tryGetProfile } from '@/lib/auth';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, USERNAME_PATTERN, normalizeUsername, studentEmail } from '@/lib/username';
 
 // Creates a student account (username + password) and adds the student to an ensemble.
@@ -10,7 +10,9 @@ export async function POST(request: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
 
-  const director = await getProfile(user);
+  const result = await tryGetProfile(user);
+  if ('error' in result) return NextResponse.json({ error: result.error }, { status: 500 });
+  const director = result.profile;
   if (director.role !== 'director') return NextResponse.json({ error: 'Director access required.' }, { status: 403 });
 
   const body = await request.json().catch(() => null);

@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
-import { getProfile } from '@/lib/auth';
+import { tryGetProfile } from '@/lib/auth';
+import SetupProblem from '../../setup-problem';
 import PracticeTimer from './timer';
 import ChangePassword from './change-password';
 
@@ -12,7 +13,9 @@ export default async function PracticePage() {
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect('/login');
 
-  const profile = await getProfile(user);
+  const result = await tryGetProfile(user);
+  if ('error' in result) return <SetupProblem message={result.error} />;
+  const profile = result.profile;
   if (profile.role === 'director') redirect('/dashboard');
 
   const { data: members } = await db

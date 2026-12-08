@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation';
 import type { LucideIcon } from 'lucide-react';
 import { Music2, Users, Clock3, LogOut, LayoutDashboard, ListChecks, AlertTriangle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { getProfile } from '@/lib/auth';
+import { tryGetProfile } from '@/lib/auth';
+import SetupProblem from '../setup-problem';
 import {
   DAY_MS,
   INACTIVITY_DAYS,
@@ -67,7 +68,9 @@ export default async function Dashboard() {
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect('/login');
 
-  const profile = await getProfile(user);
+  const result = await tryGetProfile(user);
+  if ('error' in result) return <SetupProblem message={result.error} />;
+  const profile = result.profile;
   if (profile.role !== 'director') redirect('/dashboard/practice');
   const name = profile.fullName || user.email || 'Director';
 

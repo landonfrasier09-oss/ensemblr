@@ -83,6 +83,16 @@ Usernames are 3–30 characters: lowercase letters, numbers, dots, dashes, and u
 3. Add the three environment variables from `.env.local` in the Vercel project settings. Mark `SUPABASE_SERVICE_ROLE_KEY` as a server-only secret.
 4. Update the Supabase Site URL and Redirect URLs to your Vercel address.
 
+## Troubleshooting
+
+**"permission denied for table profiles"** in the Vercel logs or on the setup-problem screen:
+- Run the grants block at the bottom of `supabase/schema.sql` (everything under "Table privileges") in the SQL Editor.
+- Check that `SUPABASE_SERVICE_ROLE_KEY` holds the **secret / service_role** key, not the publishable or anon key. Redeploy after changing it.
+
+**"Could not find the table 'public.profiles'":** `supabase/schema.sql` has not been run on the project your keys belong to.
+
+**Where to see errors:** Vercel project → Logs, filtered to errors.
+
 ## Privacy
 
 - Ensemblr is built for minors. Get school and guardian approval before students use it, and explain what is collected.

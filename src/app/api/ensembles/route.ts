@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getProfile } from '@/lib/auth';
+import { tryGetProfile } from '@/lib/auth';
 
 export async function POST(req: Request) {
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
 
-  const profile = await getProfile(user);
+  const result = await tryGetProfile(user);
+  if ('error' in result) return NextResponse.json({ error: result.error }, { status: 500 });
+  const profile = result.profile;
   if (profile.role !== 'director') return NextResponse.json({ error: 'Director access required.' }, { status: 403 });
 
   const body = await req.json().catch(() => null);

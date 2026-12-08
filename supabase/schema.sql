@@ -114,3 +114,13 @@ create policy "practice: read own or as director" on public.practice_sessions fo
 
 -- Live feed for the director dashboard
 alter publication supabase_realtime add table public.practice_sessions;
+
+-- Table privileges. Newer Supabase projects do not always grant these automatically,
+-- which causes "permission denied for table ..." errors. Row-level security above still
+-- decides which rows signed-in users can see; the server (service_role) bypasses it.
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;

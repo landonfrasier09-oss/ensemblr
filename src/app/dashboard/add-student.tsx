@@ -8,7 +8,9 @@ type Section = { id: string; name: string; ensemble_id: string };
 
 export default function AddStudent({ ensembles, sections }: { ensembles: Ensemble[]; sections: Section[] }) {
   const router = useRouter();
-  const [ensembleId, setEnsembleId] = useState(ensembles[0]?.id ?? '');
+  const [selectedId, setEnsembleId] = useState('');
+  // Fall back to the first ensemble when nothing is selected yet or the list has just changed.
+  const ensembleId = ensembles.find((x) => x.id === selectedId)?.id ?? ensembles[0]?.id ?? '';
   const [sectionId, setSectionId] = useState('');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');

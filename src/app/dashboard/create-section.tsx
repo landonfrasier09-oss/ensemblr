@@ -8,7 +8,10 @@ type Ensemble = { id: string; name: string };
 // Row-level security ensures only the ensemble's director can insert a section.
 export default function CreateSection({ ensembles }: { ensembles: Ensemble[] }) {
   const router = useRouter();
-  const [ensembleId, setEnsembleId] = useState(ensembles[0]?.id ?? '');
+  const [selectedId, setEnsembleId] = useState('');
+  // The list can change after the first render (for example right after creating an ensemble),
+  // so fall back to the first ensemble whenever the selection is empty or no longer exists.
+  const ensembleId = ensembles.find((x) => x.id === selectedId)?.id ?? ensembles[0]?.id ?? '';
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,7 +25,7 @@ export default function CreateSection({ ensembles }: { ensembles: Ensemble[] }) 
       .insert({ ensemble_id: ensembleId, name: name.trim() });
     setBusy(false);
     if (error) {
-      setMessage(error.code === '23505' ? 'That section already exists in this ensemble.' : 'Could not add the section.');
+      setMessage(error.code === '23505' ? 'That section already exists in this ensemble.' : `Could not add the section: ${error.message}`);
       return;
     }
     setName('');
