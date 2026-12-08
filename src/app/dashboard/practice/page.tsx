@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
+import { getProfile } from '@/lib/auth';
 import PracticeTimer from './timer';
 import ChangePassword from './change-password';
 
@@ -11,8 +12,8 @@ export default async function PracticePage() {
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect('/login');
 
-  const { data: profile } = await db.from('profiles').select('role').eq('id', user.id).maybeSingle();
-  if (profile?.role === 'director') redirect('/dashboard');
+  const profile = await getProfile(user);
+  if (profile.role === 'director') redirect('/dashboard');
 
   const { data: members } = await db
     .from('ensemble_members')
@@ -38,7 +39,7 @@ export default async function PracticePage() {
 
   const ensembles = (members ?? [])
     .flatMap((m) => {
-      const e = m.ensembles as EnsembleEmbed;
+      const e = m.ensembles as unknown as EnsembleEmbed;
       return Array.isArray(e) ? e : e ? [e] : [];
     })
     .filter((e): e is { id: string; name: string } => typeof e.id === 'string' && typeof e.name === 'string');

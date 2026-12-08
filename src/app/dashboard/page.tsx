@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import type { LucideIcon } from 'lucide-react';
 import { Music2, Users, Clock3, LogOut, LayoutDashboard, ListChecks, AlertTriangle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { getProfile } from '@/lib/auth';
 import {
   DAY_MS,
   INACTIVITY_DAYS,
@@ -66,9 +67,9 @@ export default async function Dashboard() {
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect('/login');
 
-  const { data: profile } = await db.from('profiles').select('full_name,role').eq('id', user.id).maybeSingle();
-  if (profile?.role !== 'director') redirect('/dashboard/practice');
-  const name = profile?.full_name || user.email || 'Director';
+  const profile = await getProfile(user);
+  if (profile.role !== 'director') redirect('/dashboard/practice');
+  const name = profile.fullName || user.email || 'Director';
 
   const { data: ensembleData } = await db.from('ensembles').select('id,name').eq('director_id', user.id).order('created_at');
   const ensembles = ensembleData ?? [];
