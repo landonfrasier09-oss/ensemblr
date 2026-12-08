@@ -24,9 +24,9 @@ export default async function Home() {
       <div>
         <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/10 px-4 py-2 text-xs font-medium tracking-wide text-violet-200"><span className="h-2 w-2 rounded-full bg-violet-400"/> THE FUTURE OF ENSEMBLE PRACTICE</div>
         <h1 className="max-w-2xl text-5xl font-semibold leading-[1.08] tracking-tight sm:text-7xl">Practice with purpose. <span className="text-violet-400">Perform together.</span></h1>
-        <p className="mt-7 max-w-xl text-lg leading-8 text-zinc-400">A connected platform for music directors and students. Track practice, understand performance, and turn individual progress into ensemble growth.</p>
+        <p className="mt-7 max-w-xl text-lg leading-8 text-zinc-400">A connected practice platform for music directors and students. Track practice time, see who needs a check-in, and turn individual progress into ensemble growth.</p>
         <div className="mt-9 flex flex-wrap gap-3"><Link href="/signup" className="rounded-xl bg-violet-500 px-6 py-3.5 text-sm font-semibold text-white hover:bg-violet-400">Get started <ArrowRight className="ml-2 inline" size={16}/></Link><Link href="/login" className="rounded-xl border border-white/10 px-6 py-3.5 text-sm font-semibold text-zinc-200 hover:bg-white/5">Sign in</Link></div>
-        <div className="mt-12 flex items-center gap-3 text-xs text-zinc-500"><ShieldCheck size={16} className="text-violet-300"/> Built with privacy, permissions, and student safety in mind.</div>
+        <div className="mt-12 flex items-center gap-3 text-xs text-zinc-500"><ShieldCheck size={16} className="text-violet-300"/> Built for teachers who manage student accounts. Practice data is private to each student and their director.</div>
       </div>
       <div className="relative">
         <div className="absolute -inset-8 rounded-full bg-violet-600/10 blur-3xl"/>
@@ -39,7 +39,7 @@ export default async function Home() {
         </div>
       </div>
     </section>
-    <section className="border-t border-white/5 bg-white/[.015] px-6 py-16"><div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-3">{[[Music2,'Practice tracking','Build consistent habits with session history and weekly goals.'],[AudioLines,'Student practice history','Track practice sessions and build consistent rehearsal habits.'],[ChartNoAxesCombined,'Ensemble progress','Help directors see section trends and prioritize rehearsals.']].map(([Icon,title,desc])=><div key={title as string} className="rounded-2xl border border-white/5 bg-[#101019] p-6"><Icon size={23} className="text-violet-300"/><h2 className="mt-5 font-semibold">{title as string}</h2><p className="mt-2 text-sm leading-6 text-zinc-500">{desc as string}</p></div>)}</div></section>
+    <section className="border-t border-white/5 bg-white/[.015] px-6 py-16"><div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-3">{[[Music2,'Practice tracking','Build consistent habits with session history, streaks and a built-in metronome.'],[AudioLines,'Student practice history','Track practice sessions and build consistent rehearsal habits.'],[ChartNoAxesCombined,'Ensemble progress','See section practice patterns and a weekly guidance list for rehearsal planning.']].map(([Icon,title,desc])=><div key={title as string} className="rounded-2xl border border-white/5 bg-[#101019] p-6"><Icon size={23} className="text-violet-300"/><h2 className="mt-5 font-semibold">{title as string}</h2><p className="mt-2 text-sm leading-6 text-zinc-500">{desc as string}</p></div>)}</div></section>
     <footer className="px-6 py-8 text-center text-xs text-zinc-600">ENSEMBLR · PRACTICE WITH PURPOSE</footer>
   </main>;
 }
