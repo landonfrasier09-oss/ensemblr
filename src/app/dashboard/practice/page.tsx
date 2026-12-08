@@ -38,7 +38,7 @@ export default async function PracticePage() {
 
   const ensembles = (members ?? [])
     .flatMap((m) => {
-      const e = m.ensembles as unknown as EnsembleEmbed;
+      const e = m.ensembles as EnsembleEmbed;
       return Array.isArray(e) ? e : e ? [e] : [];
     })
     .filter((e): e is { id: string; name: string } => typeof e.id === 'string' && typeof e.name === 'string');
