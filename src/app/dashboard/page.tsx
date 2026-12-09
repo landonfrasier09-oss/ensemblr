@@ -10,11 +10,11 @@ import {
   INACTIVITY_DAYS,
   STATS_WINDOW_DAYS,
   buildGuidance,
+  categoryBreakdown,
   computeMemberStats,
   membershipKey,
   sectionBreakdown,
   type Membership,
-  type MemberStatus,
   type Session,
 } from '@/lib/practice-stats';
 import CreateEnsemble from './create-ensemble';
@@ -22,6 +22,7 @@ import CreateSection from './create-section';
 import AddStudent from './add-student';
 import ResetPassword from './reset-password';
 import LivePractice from './live-practice';
+import { STATUS_BADGE, formatMinutes, lastPracticedLabel, trendLabel } from './status';
 
 type ProfileEmbed = { full_name: string; username: string | null };
 type MemberRow = {
@@ -32,26 +33,6 @@ type MemberRow = {
 };
 type SectionRecord = { id: string; name: string; ensemble_id: string };
 type SessionRow = Session & { id: string; activity_name: string | null };
-
-const STATUS_BADGE: Record<MemberStatus, { label: string; className: string }> = {
-  practicing: { label: 'Practicing now', className: 'bg-emerald-400/10 text-emerald-300' },
-  active: { label: 'On track', className: 'bg-violet-400/10 text-violet-200' },
-  inactive: { label: `No practice ${INACTIVITY_DAYS}+ days`, className: 'bg-amber-400/10 text-amber-200' },
-  none: { label: 'No recent practice', className: 'bg-rose-400/10 text-rose-300' },
-};
-
-function lastPracticedLabel(days: number | null): string {
-  if (days === null) return `None in ${STATS_WINDOW_DAYS} days`;
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return `${days} days ago`;
-}
-
-function trendLabel(week: number, prior: number): string {
-  if (week === 0 && prior === 0) return '—';
-  const diff = Math.round(week - prior);
-  return diff >= 0 ? `+${diff} min` : `−${Math.abs(diff)} min`;
-}
 
 function StatCard({ icon: Icon, value, label }: { icon: LucideIcon; value: string | number; label: string }) {
   return (
@@ -74,7 +55,8 @@ export default async function Dashboard() {
   if (profile.role !== 'director') redirect('/dashboard/practice');
   const name = profile.fullName || user.email || 'Director';
 
-  const { data: ensembleData } = await db.from('ensembles').select('id,name').eq('director_id', user.id).order('created_at');
+  const { data: ensembleData, error: ensembleError } = await db.from('ensembles').select('id,name').eq('director_id', user.id).order('created_at');
+  if (ensembleError) return <SetupProblem message={ensembleError.message} />;
   const ensembles = ensembleData ?? [];
   const ids = ensembles.map((e) => e.id);
   const ensembleNames = new Map(ensembles.map((e) => [e.id, e.name]));
@@ -82,24 +64,36 @@ export default async function Dashboard() {
   let sectionRecords: SectionRecord[] = [];
   let memberRows: MemberRow[] = [];
   let sessionRows: SessionRow[] = [];
+  const goals = new Map<string, number>();
   if (ids.length) {
     const since = new Date(Date.now() - STATS_WINDOW_DAYS * DAY_MS).toISOString();
-    const [sectionsRes, membersRes, sessionsRes] = await Promise.all([
+    const [sectionsRes, membersRes, sessionsRes, goalsRes] = await Promise.all([
       db.from('sections').select('id,name,ensemble_id').in('ensemble_id', ids).order('name'),
       db.from('ensemble_members')
         .select('ensemble_id,student_id,section_id,profiles(full_name,username)')
         .in('ensemble_id', ids)
         .eq('status', 'active'),
       db.from('practice_sessions')
-        .select('id,student_id,ensemble_id,started_at,ended_at,duration_seconds,activity_name')
+        .select('id,student_id,ensemble_id,started_at,ended_at,duration_seconds,activity_name,local_date')
         .in('ensemble_id', ids)
         .gte('started_at', since)
         .order('started_at', { ascending: false })
         .limit(5000),
+      // Row-level security returns goals only for this director's students.
+      db.from('student_settings').select('student_id,daily_goal_minutes'),
     ]);
+    const failed = [sectionsRes.error, membersRes.error, sessionsRes.error, goalsRes.error].find(Boolean);
+    if (failed) {
+      return (
+        <SetupProblem
+          message={`${failed.message}. If this mentions a missing table or column, run supabase/02-student-hub.sql in the Supabase SQL Editor.`}
+        />
+      );
+    }
     sectionRecords = (sectionsRes.data ?? []) as SectionRecord[];
     memberRows = (membersRes.data ?? []) as unknown as MemberRow[];
     sessionRows = (sessionsRes.data ?? []) as unknown as SessionRow[];
+    for (const g of goalsRes.data ?? []) goals.set(g.student_id, g.daily_goal_minutes);
   }
 
   const memberships: Membership[] = memberRows
@@ -118,8 +112,9 @@ export default async function Dashboard() {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const now = new Date();
-  const stats = computeMemberStats(memberships, sessionRows, now);
+  const stats = computeMemberStats(memberships, sessionRows, now, goals);
   const sectionStats = sectionBreakdown(memberships, stats, sectionRecords);
+  const categories = categoryBreakdown(sessionRows, now, 7);
   const guidance = buildGuidance(memberships, stats, sectionStats);
 
   const statusOf = (key: string) => stats.get(key)?.status ?? 'none';
@@ -150,13 +145,13 @@ export default async function Dashboard() {
         <div>
           <p className="text-xs uppercase tracking-widest text-violet-300">Director workspace</p>
           <h1 className="mt-2 text-3xl font-semibold">Welcome, {name.split(' ')[0]}.</h1>
-          <p className="mt-2 text-sm text-zinc-500">Practice is self-reported through the Ensemblr practice tracker, so it measures app time only.</p>
+          <p className="mt-2 text-sm text-zinc-500">Practice is self-reported through the Ensemblr student practice hub, so it measures app time only.</p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard icon={Users} value={memberships.length} label="Active students" />
           <StatCard icon={Clock3} value={practicingNow} label="Practicing now" />
-          <StatCard icon={LayoutDashboard} value={`${Math.round(minutesThisWeek)} min`} label="Logged this week (last 7 days)" />
+          <StatCard icon={LayoutDashboard} value={formatMinutes(minutesThisWeek)} label="Logged this week (last 7 days)" />
           <StatCard icon={AlertTriangle} value={needsCheckIn} label={`Need a check-in (${INACTIVITY_DAYS}+ days or none)`} />
         </div>
 
@@ -176,17 +171,19 @@ export default async function Dashboard() {
 
         <section className="rounded-2xl border border-white/10 bg-[#11111b] p-5">
           <h2 className="font-semibold">Students</h2>
+          <p className="mt-1 text-xs text-zinc-500">Select a student to see their sessions, notes, goal, plan, and repertoire.</p>
           {memberships.length === 0 ? (
             <p className="mt-4 text-sm text-zinc-500">No students yet. Add student accounts below.</p>
           ) : (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
+              <table className="w-full min-w-[860px] text-left text-sm">
                 <thead className="text-xs uppercase tracking-wide text-zinc-500">
                   <tr>
                     <th className="pb-3 font-medium">Student</th>
                     <th className="pb-3 font-medium">Section</th>
                     <th className="pb-3 font-medium">This week</th>
                     <th className="pb-3 font-medium">vs last week</th>
+                    <th className="pb-3 font-medium">Daily goal</th>
                     <th className="pb-3 font-medium">Streak</th>
                     <th className="pb-3 font-medium">Last practiced</th>
                     <th className="pb-3 font-medium">Status</th>
@@ -201,12 +198,15 @@ export default async function Dashboard() {
                     return (
                       <tr key={m.key} className="align-top">
                         <td className="py-3 pr-4">
-                          <p className="font-medium">{m.name}</p>
+                          <Link href={`/dashboard/students/${m.studentId}`} className="font-medium text-violet-200 hover:text-violet-100 hover:underline">{m.name}</Link>
                           <p className="text-xs text-zinc-500">{m.username ? `@${m.username}` : ''}{m.username ? ' · ' : ''}{m.ensembleName}</p>
                         </td>
                         <td className="py-3 pr-4 text-zinc-300">{sectionName}</td>
-                        <td className="py-3 pr-4 text-zinc-200">{Math.round(s?.weekMinutes ?? 0)} min</td>
+                        <td className="py-3 pr-4 text-zinc-200">{formatMinutes(s?.weekMinutes ?? 0)}</td>
                         <td className="py-3 pr-4 text-zinc-400">{trendLabel(s?.weekMinutes ?? 0, s?.priorWeekMinutes ?? 0)}</td>
+                        <td className="py-3 pr-4 text-zinc-300">
+                          {s?.goalMinutes ? (<>{s.goalMinutes} min<p className="text-xs text-zinc-500">Met {s.daysGoalMet} of 7 days</p></>) : <span className="text-zinc-500">Not set</span>}
+                        </td>
                         <td className="py-3 pr-4 text-zinc-300">{s?.streakDays ? `${s.streakDays} day${s.streakDays === 1 ? '' : 's'}` : '—'}</td>
                         <td className="py-3 pr-4 text-zinc-400">{lastPracticedLabel(s?.daysSincePractice ?? null)}</td>
                         <td className="py-3 pr-4">
@@ -222,37 +222,56 @@ export default async function Dashboard() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-white/10 bg-[#11111b] p-5">
-          <h2 className="font-semibold">Section breakdown (last 7 days)</h2>
-          {sectionStats.length === 0 ? (
-            <p className="mt-4 text-sm text-zinc-500">Add sections to compare practice across your ensemble.</p>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[480px] text-left text-sm">
-                <thead className="text-xs uppercase tracking-wide text-zinc-500">
-                  <tr>
-                    <th className="pb-3 font-medium">Section</th>
-                    <th className="pb-3 font-medium">Students</th>
-                    <th className="pb-3 font-medium">Total</th>
-                    <th className="pb-3 font-medium">Avg per student</th>
-                    <th className="pb-3 font-medium">Share of practice</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {sectionStats.map((row) => (
-                    <tr key={row.id ?? 'unassigned'}>
-                      <td className="py-3 pr-4">{row.name}</td>
-                      <td className="py-3 pr-4 text-zinc-300">{row.students}</td>
-                      <td className="py-3 pr-4 text-zinc-300">{Math.round(row.weekMinutes)} min</td>
-                      <td className="py-3 pr-4 text-zinc-300">{Math.round(row.avgMinutes)} min</td>
-                      <td className="py-3 pr-4 text-zinc-300">{Math.round(row.share * 100)}%</td>
+        <div className="grid gap-6 xl:grid-cols-2">
+          <section className="rounded-2xl border border-white/10 bg-[#11111b] p-5">
+            <h2 className="font-semibold">Section breakdown (last 7 days)</h2>
+            {sectionStats.length === 0 ? (
+              <p className="mt-4 text-sm text-zinc-500">Add sections to compare practice across your ensemble.</p>
+            ) : (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-sm">
+                  <thead className="text-xs uppercase tracking-wide text-zinc-500">
+                    <tr>
+                      <th className="pb-3 font-medium">Section</th>
+                      <th className="pb-3 font-medium">Students</th>
+                      <th className="pb-3 font-medium">Total</th>
+                      <th className="pb-3 font-medium">Avg each</th>
+                      <th className="pb-3 font-medium">Share</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {sectionStats.map((row) => (
+                      <tr key={row.id ?? 'unassigned'}>
+                        <td className="py-3 pr-4">{row.name}</td>
+                        <td className="py-3 pr-4 text-zinc-300">{row.students}</td>
+                        <td className="py-3 pr-4 text-zinc-300">{formatMinutes(row.weekMinutes)}</td>
+                        <td className="py-3 pr-4 text-zinc-300">{formatMinutes(row.avgMinutes)}</td>
+                        <td className="py-3 pr-4 text-zinc-300">{Math.round(row.share * 100)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-white/10 bg-[#11111b] p-5">
+            <h2 className="font-semibold">What students practiced (last 7 days)</h2>
+            <p className="mt-1 text-xs text-zinc-500">Minutes by exercise type, across all students.</p>
+            {categories.length === 0 ? (
+              <p className="mt-4 text-sm text-zinc-500">Practice categories appear after students log sessions.</p>
+            ) : (
+              <ul className="mt-4 space-y-3 text-sm">
+                {categories.map((c) => (
+                  <li key={c.name}>
+                    <div className="flex justify-between text-zinc-300"><span>{c.name}</span><span>{formatMinutes(c.minutes)} · {Math.round(c.share * 100)}%</span></div>
+                    <div className="mt-1 h-1.5 rounded-full bg-white/5"><div className="h-1.5 rounded-full bg-violet-400" style={{ width: `${Math.max(2, Math.round(c.share * 100))}%` }} /></div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
 
         <LivePractice initial={sessionRows.slice(0, 30)} />
 
@@ -267,13 +286,13 @@ export default async function Dashboard() {
           </section>
           <section className="rounded-2xl border border-white/10 bg-[#11111b] p-5">
             <h2 className="font-semibold">Add a student account</h2>
-            <p className="mt-1 text-sm text-zinc-500">Choose a username and a starting password, then share both with the student. Students can change their password through you.</p>
+            <p className="mt-1 text-sm text-zinc-500">Choose a username and a starting password, then share both with the student. Students can change their password themselves.</p>
             <div className="mt-5"><AddStudent ensembles={ensembles} sections={sectionRecords} /></div>
           </section>
         </div>
 
         <p className="text-xs leading-5 text-zinc-600">
-          Practice tracking records session start and end times, duration, and an activity label only. No audio is recorded or analyzed.
+          Practice tracking records session start and end times, duration, exercise type, and an optional note, plus each student&apos;s daily goal, plan, and repertoire. Students&apos; private journal notes are not visible to directors. No audio is recorded or analyzed.
         </p>
       </section>
     </main>

@@ -1,16 +1,35 @@
 # Ensemblr
 
-Ensemblr is a practice platform for school music ensembles. Directors (teachers) create ensembles and sections, add students with usernames and passwords, and see weekly practice data, streaks, inactivity flags, and a short guidance list. Students get a practice tab with a timer and a metronome, and their practice time appears on the director's dashboard.
+Ensemblr is a practice platform for school music ensembles. Directors (teachers) create ensembles and sections, add students with usernames and passwords, and see what each student practices, how often, and how they are progressing. Students get a full practice hub with a timer, planner, analytics, metronome, scale trainer, notes, and repertoire tracker, and everything they log is trackable from the director's dashboard.
+
+The student hub's design and tools are adapted from the Trumpet Practice Hub.
 
 Practice time is self-reported: a session counts only when the student starts it in the app. Ensemblr does not record or analyze audio.
 
 ## Features
 
-- **Teacher accounts:** sign up with email and password from the top-right **Create account** link.
-- **Student accounts:** a director creates them with a username, a starting password, and an ensemble (optionally a section). Students sign in with that username.
-- **Director dashboard:** weekly minutes per student, change from last week, streaks, last practiced, status flags (practicing now, on track, no practice for 4+ days, no practice in 30 days), section breakdown, a guidance list that states the data behind each item, and a live practice feed.
-- **Setup:** create ensembles and sections, reset any student's password.
-- **Student practice tab:** start and end a practice session, a metronome (40–208 BPM), recent sessions, sign out, and change password.
+**Accounts**
+- Teacher sign-up and login with email and password (top right of the landing page).
+- A director creates student accounts with a username and starting password. No email address is needed.
+- Students sign in with their username. They can change their own password, and a director can reset it.
+
+**Student practice hub** (styled after the Trumpet Practice Hub)
+- **Overview:** today's practice, weekly total, session count, practice streak, a daily goal ring, today's plan, and recent sessions.
+- **Practice timer:** pick what you are practicing, add a note, then start, pause, resume, and finish. The timer survives page refreshes.
+- **Practice planner:** set a daily goal and build a routine of practice blocks.
+- **Analytics:** totals, average session, best day, a 7-day chart, full session history, and CSV export.
+- **Toolbox:** metronome, scale trainer (all 12 major keys), practice notes (a private journal), and repertoire prep (a prepared piece plus a passage checklist).
+
+**Director dashboard**
+- Overview cards, a guidance list that states the data behind each item, and a live practice feed.
+- Student roster with this week's minutes, change from last week, daily goal and how many of the last 7 days it was met, streak, last practiced, and status flags (inactive after 4 days, no practice in 30 days).
+- Section breakdown and an ensemble-wide breakdown of what students practiced (long tones, scales, repertoire, and so on).
+- A page for each student: 7-day chart against their goal, practice by category, session history with the notes they wrote, their practice plan, and their repertoire and passage checklist.
+- Ensemble and section setup, student account creation, and password resets.
+
+**What directors can and cannot see**
+
+Directors see each student's sessions (date, exercise, length, note), daily goal, practice plan, and repertoire. Students' private journal notes are not visible to directors, and the hub tells students this. No audio is recorded.
 
 ## Tech stack
 
@@ -22,9 +41,14 @@ Next.js 15 (App Router), React 19, Supabase (Postgres, Auth, row-level security,
 
 Create a new project at supabase.com. Do not reuse a project from earlier attempts, because its database may have old settings.
 
-### 2. Run the schema once
+### 2. Run the SQL files
 
-In the project's **SQL Editor**, paste the entire contents of `supabase/schema.sql` and run it. Run it only once, on the empty project.
+In the project's **SQL Editor**, run these two files in order, each as a new query:
+
+1. `supabase/schema.sql` (tables, security rules, and permissions). Run it once on a new project.
+2. `supabase/02-student-hub.sql` (session notes, goals, plans, repertoire, and the private journal).
+
+If your project already has `schema.sql` applied, run only `02-student-hub.sql`. It is safe to run more than once.
 
 ### 3. Configure authentication
 
@@ -91,6 +115,8 @@ Usernames are 3–30 characters: lowercase letters, numbers, dots, dashes, and u
 
 **"Could not find the table 'public.profiles'":** `supabase/schema.sql` has not been run on the project your keys belong to.
 
+**A page says a table or column is missing (for example `student_settings` or `local_date`):** run `supabase/02-student-hub.sql`.
+
 **Where to see errors:** Vercel project → Logs, filtered to errors.
 
 ## Privacy
@@ -105,12 +131,13 @@ Usernames are 3–30 characters: lowercase letters, numbers, dots, dashes, and u
 - Streaks and "today" use UTC dates, so late-evening practice in US time zones may count toward the next day.
 - The dashboard loads up to 5,000 sessions from the last 30 days.
 - Practice sessions need an internet connection. Offline sessions are not supported.
+- The practice timer's pause state is stored in the browser. If a student resumes the same session on a different device, paused time is not carried over.
 - Inactivity is shown on the dashboard only. No emails are sent.
 - Teacher sign-up is public. Turn off sign-up in Supabase if you want to create teacher accounts yourself.
 
 ## Not built yet
 
-Measure-level heatmaps, assigned music and exercises, suggested exercises, a tuner, fingering charts, and offline sync. AI performance analysis is out of scope.
+Measure-level heatmaps, director-assigned music and exercises, suggested exercises, a tuner, fingering charts, and offline sync. AI performance analysis is out of scope.
 
 ## Scripts
 
